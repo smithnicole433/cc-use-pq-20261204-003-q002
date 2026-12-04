@@ -1,6 +1,7 @@
 import { trust, withdrawal } from './security.mjs';
 import { coverage, deliveryHistory, rollout } from './reconciliation.mjs';
 import { catalogEntry, releaseById } from '../distribution/catalog.mjs';
+import { routeDetails } from '../distribution/routing.mjs';
 import { findReceipt, laneFor, readiness } from '../distribution/receipts.mjs';
 import {
   compare, id, instant, integer, own, requireThat, shape,
@@ -82,8 +83,13 @@ export function cases(state, query) {
   };
 }
 
+export function route(state, query, at) {
+  shape(query, '转交路线查询', [], ['route', 'site', 'channel', 'release']);
+  return routeDetails(state, query, at);
+}
+
 const views = { station, release, fleet, receipt, case: caseDetails, cases, coverage, rollout, trust, withdrawal,
-  'delivery-history': deliveryHistory,
+  'delivery-history': deliveryHistory, route,
 };
 
 export function readState(state, kind, query, at) {

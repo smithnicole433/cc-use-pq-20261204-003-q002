@@ -10,18 +10,22 @@
 npm test
 npm run build
 npm run acceptance
+npm run routing-acceptance
 node bin/lesson-receipts.mjs --help
 ```
 
-验收程序生成临时签名资格和本地合成材料，经命令行走完报审、乱序补报、差异立案、恢复和停用。测试和验收会清理临时台账。
+验收程序生成临时签名资格和本地合成材料，经命令行走完报审、乱序补报、差异立案、恢复和停用。`routing-acceptance` 走双站发放，演示路线登记、中心换派与转交材料核对。测试和验收会清理临时台账。
 
 ## 操作约定
 
-- 用 `init` 登记机构、渠道、站点和签名名册。名册为受信本地配置，包含 `authority`、`channels`、`sites` 和 `keys`。渠道有 `id` 与 `label`，站点另有 `channels`。资格有 `id`、`person`、`role`、`key`、`channels`、`sites`、`starts` 和 `ends`。公钥使用 DER SPKI 标准 Base64，私钥由签署人独立保存。角色为 `editor`、`reviewer`、`station`、`custodian` 和 `supervisor`。站点资格仅覆盖指定一个站点，其余资格可用空站点名单覆盖获准渠道的全部站点。
+- 用 `init` 登记机构、渠道、站点和签名名册。名册为受信本地配置，包含 `authority`、`channels`、`sites` 和 `keys`。渠道有 `id` 与 `label`，站点另有 `channels`。资格有 `id`、`person`、`role`、`key`、`channels`、`sites`、`starts` 和 `ends`。公钥使用 DER SPKI 标准 Base64，私钥由签署人独立保存。角色为 `editor`、`reviewer`、`station`、`center`、`custodian` 和 `supervisor`。站点资格仅覆盖指定一个站点，其余资格可用空站点名单覆盖获准渠道的全部站点。`center` 资格用于县中心向村站转交，`sites` 列出其可转交的站点。
 - 使用 `measure` 从已整理的稳定目录获得 `files` 清单。只收普通文件，路径使用小写字母、数字、点、下划线和连字符，路径中的目录层次以斜线分开。单件上限 16 MiB，整包上限 64 MiB，最多 200 件。
 - 用 `submit` 接收签署材料。外层包括 `kind`、`authority`、`key`、`at`、`body` 和 `signature`。签署前去掉签名字段，按 Unicode 码位顺序递归排序对象键（契约中的键都是 ASCII），保留数组顺序，以紧凑 JSON 编码。签名字节使用 UTF-8 前缀 `lesson-receipts:v1` 后接一个换行，再接该 JSON。用 Ed25519 签名并填入标准 Base64。可参看合成样本中的 `signed` 函数。时间输入统一为 UTC 毫秒 ISO 格式，查询结果中的数字时刻为 Unix 毫秒。CLI 提交另有操作人员提供的收录时间，须按已有记录单调前进。重复请求编号只有在原材料完全相同时才可重试。
 - 送审件 `proposal` 包含 `release`、`channel`、`version`、`title`、`sites`、`files`、`expires`。以返回的课件 `digest` 审签 `approval`，包含 `release`、`digest`、`starts`。批准人与编者分别签署，覆盖目标范围。渠道版本递增，仅对目标站点生效。已生效的新版本停用或到期时，保持明确的不可用状态。
 - 回执 `receipt` 包含 `site`、`channel`、`sequence`、`release`、`state`。安装状态 `installed` 另含实测 `files`，移除状态 `removed` 对应同一现场已观测的安装。单个站点和渠道内从 1 开始计号。跨度在 128 内的后件可以等待原件，回执到达距观察最多 14 天。可以提交一次性 `receipt-file`，由 `items` 携带各自签名的回执，整批原子入库。
+- 转交路线用 `route`（`route`、`channel`、`release`、`site`、`center`）登记。同一站点同一稿至多一条路线；未登记路线的站点仍按直接送达处理。中心换派用 `route-reassign`（`route`、`revision`、`center`、`reason`），修订号须连续递增，由监督或保管人签署。中心交接材料用 `handover`（`route`、`revision`、`site`、`release`、`sequence`），由该修订的 `center` 资格签署，一一对应某站某序号的交付。站点实测回执与中心交接材料分别签名，谁先到都可先留存。
+- 有路线的交付须两件事同时成立才生效：站点回执本身实测相符，且对应序号已有中心交接材料。仅凭别处同稿的签记或另一站点的材料不能替代。中心材料未到时该回执记为 `handover_pending`，站点状态为 `awaiting_handover_proof`，且后续连续回执不能越过它；材料到达后该回执转为 `confirmed` 并放行后续回执。历史视图固定在当时已知日志位置，补交材料不改写先前结论。
+- 中心在交接材料在途时被换派，不影响其仍获准期间已完成的交接：旧修订下已入库的材料保留并继续作为凭据。尚未交接的交付只能由新安排的 `center` 签署新版交接材料；旧中心不得补签新修订，交接签署时刻须落在该修订生效之后的时段。
 - 保管人可办理 `suspension`（`release`、`reason`）或撤回签名资格 `revocation`（`key`、`reason`）。即时限制现行业务，保留此前可核验事实。站点状态需查看现场证据才能判断。
 - 负责人用 `case-open`（`case`、`site`、`channel`、`sequence`、`note`）登记已确认的差异。用 `case-close`（`case`、`sequence`、`note`）引用其处理后采得的同站最新、现行合格回执。
 
@@ -31,7 +35,8 @@ node bin/lesson-receipts.mjs --help
 
 | 视图 | 主要输入 | 查询内容 |
 | --- | --- | --- |
-| `station`、`fleet` | `site` 与 `channel`、或单独的 `channel` | 应收版本、等待、差异及当前可用状态 |
+| `station`、`fleet` | `site` 与 `channel`、或单独的 `channel` | 应收版本、等待、差异、转交凭据及当前可用状态 |
+| `route` | `route`，或 `site`、`channel` 与 `release` | 转交中心、历次换派、已收交接材料及各回执对应出处 |
 | `coverage`、`delivery-history` | 站点和渠道，覆盖查询另需 `start`、`end` | 缺号范围、待用回执、可分页的实际签收与原结论 |
 | `release`、`rollout` | `release`，预查另需 `starts` | 审批状态、目标站点、计划切换影响 |
 | `trust` | `key` | 资格状态、涉及站点和近期回执 |

@@ -4,7 +4,7 @@ import {
   shape, text,
 } from './values.mjs';
 
-const roles = ['editor', 'reviewer', 'station', 'custodian', 'supervisor'];
+const roles = ['editor', 'reviewer', 'station', 'center', 'custodian', 'supervisor'];
 const context = 'lesson-receipts:v1\n';
 
 function channel(raw, label) {
@@ -105,7 +105,9 @@ export function authenticate(state, raw, role, channelId, sites, received, maxDe
   requireThat(elapsed >= 0 && elapsed <= maxDelay, 'evidence_time', '证据到达时间不合规');
   const key = keyAt(state, raw.key, raw.time);
   requireThat(key, 'inactive_key', '签名时资格无效');
-  requireThat(key.role === role && key.channels.includes(channelId), 'role_scope', '签名角色或渠道不合规');
+  const permitted = Array.isArray(role) ? role : [role];
+  requireThat(permitted.includes(key.role) && key.channels.includes(channelId),
+    'role_scope', '签名角色或渠道不合规');
   requireThat(key.sites.length === 0 || sites.every((siteId) => key.sites.includes(siteId)),
     'key_site_scope', '签名资格不覆盖目标站点');
   const signature = decodeBase64(raw.signature, '签名', 64);

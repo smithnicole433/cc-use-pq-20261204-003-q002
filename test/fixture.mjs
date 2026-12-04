@@ -20,8 +20,24 @@ export function fixture(path = ':memory:', prepare = null) {
     return submit(site + '-' + sequence, received, site + 'key', 'receipt',
       observed(site, sequence, release, measured, options), minute);
   }
+  function route(name, minute, site, release = 'primer-one', center = 'center-east',
+    channel = 'starter', request = 'route-' + name) {
+    return submit(request, minute, 'supervisor', 'route',
+      { route: name, channel, release, site, center });
+  }
+  function reassign(name, minute, revision, center, reason = '中心撤并，改由邻镇中心转交') {
+    return submit('reassign-' + name + '-' + revision, minute, 'supervisor', 'route-reassign',
+      { route: name, revision, center, reason });
+  }
+  function handover(name, minute, revision, site, sequence, release = 'primer-one',
+    received = minute, request = 'handover-' + name + '-' + site + '-' + sequence + '-' + revision) {
+    return submit(request, received, revision === 1 ? 'center-east' : 'center-west', 'handover',
+      { route: name, revision, site, release, sequence }, minute);
+  }
   function query(view, input, minute) {
     return register.transaction('read', () => readState(register.state(), view, input, at(minute)));
   }
-  return { ...scenarioData, register, submit, publish, record, query, initialize };
+  return {
+    ...scenarioData, register, submit, publish, record, route, reassign, handover, query, initialize,
+  };
 }

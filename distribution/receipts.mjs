@@ -1,6 +1,7 @@
 import { authenticate, keyAt, siteChannel } from '../domain/roster.mjs';
 import { compareInventory } from '../domain/protocol.mjs';
 import { activeRelease, releaseState, targetedRelease } from './catalog.mjs';
+import { deliveryKey, routeFor, routeGate } from './routing.mjs';
 import { day, hash, own, requireThat, scopeKey } from '../domain/values.mjs';
 
 const receiveDelay = 14 * day;
@@ -53,7 +54,11 @@ function decide(state, lane, current) {
   if (Object.values(difference).some((items) => items.length)) {
     return { status: 'inventory_mismatch', difference };
   }
-  return { status: 'confirmed', digest: release.digest };
+  const transfer = routeGate(state, release, lane.site, current.body.sequence);
+  if (transfer && !transfer.complete) {
+    return { status: 'handover_pending', transfer };
+  }
+  return { status: 'confirmed', digest: release.digest, transfer };
 }
 
 function apply(state, lane, frame, received) {
@@ -65,7 +70,7 @@ function apply(state, lane, frame, received) {
     sequence: frame.body.sequence, observed: frame.observed, key: frame.key,
     status: outcome.status, release: frame.body.release, action: frame.body.state,
   };
-  return { sequence: lane.through, ...outcome };
+  return { sequence: frame.body.sequence, ...outcome };
 }
 
 export function acceptReceipt(state, material, received) {
@@ -82,20 +87,60 @@ export function acceptReceipt(state, material, received) {
   const signer = authenticate(state, material, 'station', body.channel, [body.site], received, receiveDelay);
   requireThat(body.sequence > lane.through && body.sequence <= lane.through + allowedAhead,
     'sequence_window', '回执超过待补录窗口');
+  requireThat(!hasPendingHandover(state, body.release, body.site, body.channel),
+    'delivery_chain', '连续回执不能越过尚待转交材料的交付');
   checkOrder(lane, body.sequence, material.time);
   const frame = { body, observed: material.time, received, key: signer.id, digest, appliedAt: null, outcome: null };
   lane.frames[body.sequence] = frame;
   lane.highest = Math.max(lane.highest, body.sequence);
   state.lanes[scopeKey(body.site, body.channel)] = lane;
-  const applied = [];
-  for (let next; (next = frameAt(lane, lane.through + 1));) {
-    applied.push(apply(state, lane, next, received));
-  }
+  const applied = body.sequence === lane.through + 1 ? drain(state, lane, received) : [];
   return {
     sequence: body.sequence,
     status: frame.outcome?.status ?? 'awaiting_prior_receipt',
     through: lane.through, applied,
   };
+}
+
+// Apply contiguous receipts from the lane floor. A delivery whose transfer material
+// is still missing is itself applied, but later receipts cannot pass it.
+function drain(state, lane, received) {
+  const applied = [];
+  for (let next; (next = frameAt(lane, lane.through + 1));) {
+    applied.push(apply(state, lane, next, received));
+    if (next.outcome.status === 'handover_pending') break;
+  }
+  return applied;
+}
+
+// A stored center handover settles the receipt it belongs to, then lets
+// contiguous later receipts proceed past the cleared delivery.
+export function settleAfterHandover(state, routeId, sequence, received, proof) {
+  const route = own(state.routes, routeId);
+  const lane = route ? own(state.lanes, scopeKey(route.site, route.channel)) : null;
+  if (!lane) return [];
+  const frame = frameAt(lane, sequence);
+  if (frame?.outcome?.status !== 'handover_pending') return drain(state, lane, received);
+  requireThat(lane.through === sequence && lane.latest?.sequence === sequence,
+    'receipt_chain', '待转交交付不在连续回执前端');
+  const outcome = {
+    status: 'confirmed', digest: route.digest,
+    transfer: { ...frame.outcome.transfer, complete: true, digest: proof.digest, observed: proof.observed },
+  };
+  frame.outcome = outcome;
+  lane.through = sequence;
+  lane.latest = {
+    sequence, observed: frame.observed, key: frame.key,
+    status: 'confirmed', release: frame.body.release, action: frame.body.state,
+  };
+  return [{ sequence, ...outcome }, ...drain(state, lane, received)];
+}
+
+function hasPendingHandover(state, release, site, channel) {
+  const route = routeFor(state, site, channel, release);
+  if (!route) return false;
+  const lane = own(state.lanes, scopeKey(site, channel));
+  return Boolean(lane && lane.latest?.status === 'handover_pending');
 }
 
 export function missingRanges(lane) {
@@ -118,16 +163,21 @@ export function readiness(state, site, channel, at) {
   const publication = activeRelease(state, site, channel, at);
   const publicationStatus = releaseState(state, publication, at);
   const last = lane.latest;
+  const head = lane.through < lane.highest ? frameAt(lane, lane.through + 1) : null;
   let status;
   if (publicationStatus !== 'published') status = publicationStatus;
+  else if (last?.status === 'handover_pending') status = 'awaiting_handover_proof';
   else if (lane.through < lane.highest) status = 'awaiting_prior_receipt';
   else if (!last || last.release !== publication.release) status = 'awaiting_current_receipt';
   else if (last.status !== 'confirmed') status = last.status;
   else if (!keyAt(state, last.key, at)) status = 'station_proof_inactive';
   else status = 'ready';
+  const latestFrame = head ?? (last ? frameAt(lane, last.sequence) : null);
   return {
     site, channel, status, expected: publication?.release ?? null, publicationStatus,
     through: lane.through, highest: lane.highest, last,
+    transfer: latestFrame?.outcome?.transfer ?? null,
+    route: routeFor(state, site, channel, publication?.release ?? '')?.id ?? null,
     missing: missingRanges(lane),
   };
 }

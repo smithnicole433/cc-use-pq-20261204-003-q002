@@ -15,6 +15,8 @@ const roles = [
   ['northguard', 'custodian', ['north'], 'north-trust'],
   ['northkey', 'station', ['north'], 'north-person'],
   ['southkey', 'station', ['south'], 'south-person'],
+  ['center-east', 'center', ['north', 'south'], 'east-center'],
+  ['center-west', 'center', ['north', 'south'], 'west-center'],
   ['supervisor', 'supervisor', [], 'desk-person'],
   ['deputy', 'supervisor', [], 'deputy-person'],
 ];

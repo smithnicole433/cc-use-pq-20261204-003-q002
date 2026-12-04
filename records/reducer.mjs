@@ -4,11 +4,13 @@ import { approve, propose, revoke, suspend } from '../distribution/catalog.mjs';
 import { acceptDeliveryFile } from '../distribution/intake.mjs';
 import { acceptReceipt } from '../distribution/receipts.mjs';
 import { closeCase, openCase } from '../distribution/cases.mjs';
+import { acceptHandover, reassignRoute, registerRoute } from '../distribution/routing.mjs';
 import { instant, requireThat, shape } from '../domain/values.mjs';
 
 const operations = {
   proposal: propose, approval: approve, suspension: suspend, revocation: revoke,
   receipt: acceptReceipt, 'case-open': openCase, 'case-close': closeCase,
+  route: registerRoute, 'route-reassign': reassignRoute, handover: acceptHandover,
 };
 
 export function reduce(state, operation, receivedText) {
@@ -20,7 +22,7 @@ export function reduce(state, operation, receivedText) {
     const authority = roster(operation.roster);
     return {
       state: {
-        roster: authority, releases: {}, versions: {}, revocations: {}, lanes: {},
+        roster: authority, releases: {}, versions: {}, revocations: {}, lanes: {}, routes: {},
         cases: {}, caseOrigins: {}, lastReceipt: received,
       },
       result: {

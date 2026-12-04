@@ -39,7 +39,9 @@ lesson-receipts DB rebuild
 lesson-receipts DB journal AFTER LIMIT
 lesson-receipts DB export POSITION
 lesson-receipts DB restore ARCHIVE.json CHECKPOINT.json
-lesson-receipts verify-archive ARCHIVE.json CHECKPOINT.json`;
+lesson-receipts verify-archive ARCHIVE.json CHECKPOINT.json
+
+Views: station fleet release receipt route case cases coverage rollout trust withdrawal delivery-history`;
 
 function count(args, expected) {
   requireThat(args.length === expected, 'arguments', '命令参数数量不正确，可用 --help');

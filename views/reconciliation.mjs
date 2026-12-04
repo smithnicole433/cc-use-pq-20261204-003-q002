@@ -16,7 +16,7 @@ function rollup(record, group, answer) {
 }
 
 function receiptClass(frame) {
-  if (!frame.outcome) return 'pending';
+  if (!frame.outcome || frame.outcome.status === 'handover_pending') return 'pending';
   if (exceptions.has(frame.outcome.status)) return 'discrepant';
   return frame.outcome.status === 'confirmed' ? 'installed' : 'removed';
 }
@@ -139,7 +139,7 @@ export function deliveryHistory(state, query, at) {
     'receipt_target', '此课件没有发往这个站点及渠道');
   const result = query.result;
   const options = ['confirmed', 'removed', 'inventory_mismatch', 'removal_unmatched',
-    'release_unavailable', 'awaiting_prior_receipt'];
+    'release_unavailable', 'handover_pending', 'awaiting_prior_receipt'];
   requireThat(result === undefined || options.includes(result), 'bad_choice', '未知回执结果');
   const after = integer(query.after ?? 0, 0, Number.MAX_SAFE_INTEGER - 1, '历史起始序号');
   const limit = integer(query.limit ?? 30, 1, 100, '历史条目上限');

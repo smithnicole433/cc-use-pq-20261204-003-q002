@@ -2,7 +2,10 @@ import {
   choice, compare, digest, hash, id, instant, integer, list, requireThat, shape, text,
 } from './values.mjs';
 
-const kinds = ['proposal', 'approval', 'suspension', 'revocation', 'receipt', 'case-open', 'case-close'];
+const kinds = [
+  'proposal', 'approval', 'suspension', 'revocation', 'receipt', 'case-open', 'case-close',
+  'route', 'route-reassign', 'handover',
+];
 
 export function fileName(value, label) {
   requireThat(typeof value === 'string' && value.length <= 160 &&
@@ -97,8 +100,35 @@ function caseClose(raw) {
   };
 }
 
+function route(raw) {
+  shape(raw, '转交路线', ['route', 'channel', 'release', 'site', 'center']);
+  return {
+    route: id(raw.route, '路线代号'), channel: id(raw.channel, '渠道'),
+    release: id(raw.release, '稿号'), site: id(raw.site, '站点'), center: id(raw.center, '转交中心'),
+  };
+}
+
+function routeReassign(raw) {
+  shape(raw, '转交中心换派', ['route', 'revision', 'center', 'reason']);
+  return {
+    route: id(raw.route, '路线代号'),
+    revision: integer(raw.revision, 2, 1_000_000, '路线修订号'),
+    center: id(raw.center, '转交中心'), reason: text(raw.reason, '换派原因'),
+  };
+}
+
+function handover(raw) {
+  shape(raw, '中心交接', ['route', 'revision', 'site', 'release', 'sequence']);
+  return {
+    route: id(raw.route, '路线代号'), revision: integer(raw.revision, 1, 1_000_000, '路线修订号'),
+    site: id(raw.site, '站点'), release: id(raw.release, '稿号'),
+    sequence: integer(raw.sequence, 1, Number.MAX_SAFE_INTEGER - 1, '对应回执序号'),
+  };
+}
+
 const decoders = {
   proposal, approval, suspension, revocation, receipt, 'case-open': caseOpen, 'case-close': caseClose,
+  route, 'route-reassign': routeReassign, handover,
 };
 
 export function envelope(raw) {
